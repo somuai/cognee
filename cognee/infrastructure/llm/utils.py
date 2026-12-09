@@ -159,6 +159,31 @@ def get_llm_token_ceiling() -> int:
     return config.llm_max_completion_tokens
 
 
+def get_llm_input_token_limit() -> int | None:
+    """How many input tokens the configured model accepts; None for a model litellm does not know.
+
+    Ollama's limit is the context size cognee configures for it, not the model's own.
+    """
+    # NOTE: Import must be done in function to avoid circular import issue
+    from cognee.infrastructure.llm.config import get_llm_context_config
+
+    config = get_llm_context_config()
+    if config.llm_provider == "ollama":
+        return config.ollama_num_ctx
+    return _lookup_model_input_tokens(config.llm_model)
+
+
+def _lookup_model_input_tokens(model_name: str) -> int | None:
+    """litellm's input limit for the model; provider-prefixed names resolve too."""
+    import litellm
+    from litellm.exceptions import ModelNotMappedError
+
+    try:
+        return litellm.get_model_info(model_name).get("max_input_tokens")
+    except ModelNotMappedError:
+        return None
+
+
 def get_llm_tokenizer() -> TikTokenTokenizer:
     """Use the model's encoding, or the default for models unknown to tiktoken."""
     # NOTE: Import must be done in function to avoid circular import issue

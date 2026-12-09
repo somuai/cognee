@@ -93,7 +93,7 @@ from cognee.modules.data.methods.get_dataset_data import get_dataset_data
 from cognee.modules.data.methods.remove_unreferenced_files import remove_unreferenced_files
 from cognee.modules.data.models import Data
 from cognee.modules.data.processing.document_types.Document import Document
-from cognee.modules.engine.utils.temporal_hints import document_temporal_hints
+from cognee.modules.engine.utils.temporal_hints import TemporalHints, document_temporal_hints
 from cognee.modules.graph.methods.delete_chunks_incremental import (
     delete_chunks_incremental,
     edge_endpoints,
@@ -1145,15 +1145,15 @@ def _final_positions(plan: ChunkPlan, stored_chunks: list[dict]) -> dict[str, in
 
 def _replan_temporal_hints(
     plan: ChunkPlan, stored_chunks: list[dict]
-) -> tuple[dict[int, list[str]], list[str]]:
+) -> tuple[dict[int, TemporalHints], list[str]]:
     """Date hints for the new document, and the surviving chunks they re-date.
 
     ``document_temporal_hints`` is a pure function of a document's chunk texts
     in order, so the hints every stored chunk was extracted with are
     recomputed from the stored text, never persisted. Running the same function
     over the new text gives, per final position, the hints a chunk needs now.
-    A surviving chunk whose text is unchanged but whose hints differ inferred a
-    date ("27 April" → 1947-04-27) from text the edit changed; keeping its
+    A surviving chunk whose text is unchanged but whose hints differ may have
+    taken a year ("27 April" in 1947) from text the edit changed; keeping its
     subgraph would keep the old date, so it is reported for re-extraction.
     Returns ``(new hints by final position, re-dated stored chunk ids)``.
     """
@@ -1177,7 +1177,7 @@ def _replan_temporal_hints(
     redated = [
         chunk_id
         for chunk_id, index in positions.items()
-        if new_hints.get(index, []) != old_hints.get(chunk_id, [])
+        if new_hints.get(index, TemporalHints()) != old_hints.get(chunk_id, TemporalHints())
     ]
     return new_hints, redated
 
@@ -1244,7 +1244,7 @@ async def _write_and_publish(
     ]
     to_extract = list(plan.fresh) + redated_chunks
     for chunk in to_extract:
-        chunk._temporal_hints = new_hints.get(chunk.chunk_index, [])
+        chunk._temporal_hints = new_hints.get(chunk.chunk_index, TemporalHints())
     reused_chunks = [
         _rehydrate_chunk(document, stored_by_id[chunk_id], index)
         for chunk_id, index in plan.reused.items()
